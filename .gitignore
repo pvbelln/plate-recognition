@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# PyInstaller / Build artifacts
+build/
+dist/
+*.egg-info/
+*.exe
+
+# Datasets, local samples & archives
+CBLPRD-330k_v1/
+CBLPRD-330k_v1.zip
+ccpd_green/
+samples/
+*.zip
+*.tar.gz
+
+# Model weights
+weights/*.pt
+weights/*.pth
+weights/*.onnx
+weights/*.onnx.data
+weights/*.part
+
+# Runtime outputs & logs
+outputs/
+runs/
+*.log
+
+# Unrelated local directories
+another-project/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

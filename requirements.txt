@@ -1,0 +1,14 @@
+# Runtime / GUI (ONNX)
+numpy>=1.24.0
+opencv-python>=4.8.0
+Pillow>=10.0.0
+onnxruntime>=1.16.0
+PyQt6>=6.5.0
+
+# Training / PyTorch Inference / ONNX Export
+torch>=2.1.0
+ultralytics>=8.1.0
+onnx>=1.15.0
+
+# Optional: Packaging standalone EXE
+pyinstaller>=6.0.0
