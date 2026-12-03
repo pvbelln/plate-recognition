@@ -1,3 +1,7 @@
+$$
+\Large{\color{red}\text{该源码未包含模型，若需训好的模型请下载 release。}}
+$$
+
 # 中国车牌检测、透视矫正与识别系统
 
 基于 **YOLOv8 车牌检测 + 全颜色通用 4 角点透视矫正 (`PlateCornerNet`) + SE-ResNet-CRNN (`PlateCRNN v2`)** 的端到端中国车牌检测与识别系统，提供命令行工具、ONNX Runtime 零 PyTorch 依赖推理管道以及 **PyQt6 三栏式桌面 GUI**（支持单文件 EXE 独立分发）。
