@@ -70,10 +70,10 @@ class CCPDCornerDataset(Dataset):
             x2, y2 = corners[:, 0].max(), corners[:, 1].max()
             bw, bh = max(10.0, x2 - x1), max(6.0, y2 - y1)
 
-            rx1 = max(0, int(round(x1 - bw * 0.55)))
-            ry1 = max(0, int(round(y1 - bh * 0.80)))
-            rx2 = min(w, int(round(x2 + bw * 0.55)))
-            ry2 = min(h, int(round(y2 + bh * 0.80)))
+            rx1 = max(0, int(round(x1 - bw * 0.85)))
+            ry1 = max(0, int(round(y1 - bh * 1.15)))
+            rx2 = min(w, int(round(x2 + bw * 0.85)))
+            ry2 = min(h, int(round(y2 + bh * 1.15)))
             roi = bgr[ry1:ry2, rx1:rx2]
             if roi.size == 0:
                 continue
@@ -133,8 +133,9 @@ class CCPDCornerDataset(Dataset):
             grad = np.linspace(random.uniform(0.6, 1.15), random.uniform(0.6, 1.15), w, dtype=np.float32)[None, :, None]
             rgb = np.clip(rgb.astype(np.float32) * grad, 0, 255).astype(np.uint8)
 
-        if random.random() < 0.25:
-            rgb = cv2.GaussianBlur(rgb, (3, 3), 0)
+        if random.random() < 0.30:
+            k = random.choice([3, 5])
+            rgb = cv2.GaussianBlur(rgb, (k, k), 0)
 
         return rgb
 
@@ -145,9 +146,12 @@ class CCPDCornerDataset(Dataset):
         corners = corners_orig.copy()
         rh, rw = rgb.shape[:2]
 
-        # Optional random rotation around plate center (training only)
-        if self.augment and random.random() < 0.55:
-            angle = random.uniform(-16.0, 16.0)
+        # Optional random rotation around plate center (training only, covers up to ±48 deg for extreme tilt)
+        if self.augment and random.random() < 0.70:
+            if random.random() < 0.55:
+                angle = random.uniform(-20.0, 20.0)
+            else:
+                angle = random.uniform(20.0, 48.0) * random.choice([-1.0, 1.0])
             cx, cy = float(corners[:, 0].mean()), float(corners[:, 1].mean())
             mat = cv2.getRotationMatrix2D((cx, cy), angle, 1.0)
             rot_rgb = cv2.warpAffine(rgb, mat, (rw, rh), borderMode=cv2.BORDER_REPLICATE)
@@ -237,6 +241,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--epochs", type=int, default=45, help="Training epochs (default: 45).")
     parser.add_argument("--batch-size", type=int, default=128, help="Batch size (default: 128).")
     parser.add_argument("--lr", type=float, default=2e-3, help="Max LR for OneCycleLR (default: 2e-3).")
+    parser.add_argument("--resume", type=str, default="", help="Optional checkpoint path to fine-tune from.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed.")
     return parser.parse_args()
 
@@ -261,6 +266,10 @@ def main() -> None:
     val_shifted_loader = DataLoader(val_shifted_ds, batch_size=args.batch_size, shuffle=False, num_workers=0, pin_memory=device.type == "cuda")
 
     model = PlateCornerNet(img_h=RECT_IMG_HEIGHT, img_w=RECT_IMG_WIDTH).to(device)
+    if args.resume and Path(args.resume).exists():
+        ckpt = torch.load(args.resume, map_location=device, weights_only=True)
+        model.load_state_dict(ckpt["model_state"])
+        print(f"Resumed weights from {args.resume}", flush=True)
     criterion = nn.SmoothL1Loss(beta=0.02)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.OneCycleLR(

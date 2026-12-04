@@ -352,7 +352,7 @@ class OnnxLicensePlatePipeline:
             return None
         x1, y1, x2, y2 = det.bbox
         bw, bh = max(1, x2 - x1), max(1, y2 - y1)
-        if (bw / bh) < 1.35:
+        if (bw / bh) < 0.60:
             return None
         ctx_crop, _ = extract_context_crop(image_bgr, det.bbox)
         if ctx_crop.shape[0] < 10 or ctx_crop.shape[1] < 20:

@@ -22,6 +22,8 @@ CBLPRD-330k_v1/
 CBLPRD-330k_v1.zip
 ccpd_green/
 samples/
+test/
+release/
 *.zip
 *.tar.gz
 
@@ -31,6 +33,15 @@ weights/*.pth
 weights/*.onnx
 weights/*.onnx.data
 weights/*.part
+weights/backup_*/
+
+# LaTeX build artifacts
+*.aux
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
 
 # Runtime outputs & logs
 outputs/

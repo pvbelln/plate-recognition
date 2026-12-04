@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+
 import argparse
 import random
 import time
@@ -101,9 +105,9 @@ class CBLPRDDataset(Dataset):
                 rgb = cv2.resize(rgb, (w, h), interpolation=cv2.INTER_LINEAR)
 
         # 2. Affine tilt / scale / shift
-        if random.random() < 0.70:
-            angle = random.uniform(-8.0, 8.0)
-            scale = random.uniform(0.90, 1.06)
+        if random.random() < 0.72:
+            angle = random.uniform(-13.0, 13.0)
+            scale = random.uniform(0.88, 1.06)
             tx = random.uniform(-0.04, 0.04) * w
             ty = random.uniform(-0.06, 0.06) * h
             mat = cv2.getRotationMatrix2D((w * 0.5, h * 0.5), angle, scale)
@@ -112,9 +116,9 @@ class CBLPRDDataset(Dataset):
             rgb = cv2.warpAffine(rgb, mat, (w, h), borderMode=cv2.BORDER_REPLICATE)
 
         # 3. Perspective warp (angled street/parking camera shots)
-        if random.random() < 0.45:
-            dx = w * 0.055
-            dy = h * 0.11
+        if random.random() < 0.52:
+            dx = w * 0.075
+            dy = h * 0.14
             src = np.float32([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]])
             dst = np.float32(
                 [
@@ -183,16 +187,26 @@ class CBLPRDDataset(Dataset):
                 grad = np.linspace(random.uniform(0.55, 1.15), random.uniform(0.55, 1.15), h, dtype=np.float32)[:, None, None]
             rgb = np.clip(rgb.astype(np.float32) * grad, 0, 255).astype(np.uint8)
 
-        # 9. Blur / downscale-upscale / sharpen / noise / JPEG compression
+        # 9. Blur / motion blur / downscale-upscale / sharpen / noise / JPEG compression
         r_deg = random.random()
-        if r_deg < 0.20:
-            rgb = cv2.GaussianBlur(rgb, (3, 3), 0)
-        elif r_deg < 0.40:
-            small_w = random.randint(52, 112)
-            small_h = max(16, int(small_w * h / w))
+        if r_deg < 0.18:
+            k = random.choice([3, 5])
+            rgb = cv2.GaussianBlur(rgb, (k, k), 0)
+        elif r_deg < 0.34:
+            # Directional motion blur (simulates moving vehicles / ccpd_challenge)
+            ksize = random.choice([5, 7, 9])
+            kernel = np.zeros((ksize, ksize), dtype=np.float32)
+            if random.random() < 0.7:
+                kernel[ksize // 2, :] = 1.0 / ksize
+            else:
+                np.fill_diagonal(kernel, 1.0 / ksize)
+            rgb = cv2.filter2D(rgb, -1, kernel)
+        elif r_deg < 0.54:
+            small_w = random.randint(38, 96)
+            small_h = max(14, int(small_w * h / w))
             rgb = cv2.resize(rgb, (small_w, small_h), interpolation=cv2.INTER_AREA)
             rgb = cv2.resize(rgb, (w, h), interpolation=cv2.INTER_LINEAR)
-        elif r_deg < 0.55:
+        elif r_deg < 0.66:
             blur = cv2.GaussianBlur(rgb, (0, 0), sigmaX=1.0)
             rgb = cv2.addWeighted(rgb, 1.4, blur, -0.4, 0)
 
@@ -292,6 +306,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--lr", type=float, default=2.2e-3, help="Max learning rate for OneCycleLR (default: 2.2e-3).")
     parser.add_argument("--num-workers", type=int, default=6, help="DataLoader workers (default: 6).")
     parser.add_argument("--max-train-samples", type=int, default=0, help="Limit train samples (0 = all).")
+    parser.add_argument("--resume", type=str, default="", help="Optional checkpoint path to fine-tune from.")
     parser.add_argument("--seed", type=int, default=42, help="Random seed.")
     return parser.parse_args()
 
@@ -351,6 +366,10 @@ def main() -> None:
     )
 
     model = PlateCRNN(num_classes=len(idx_to_char), num_plate_types=len(plate_types), arch="v2").to(device)
+    if args.resume and Path(args.resume).exists():
+        ckpt = torch.load(args.resume, map_location=device, weights_only=True)
+        model.load_state_dict(ckpt["model_state"])
+        print(f"Resumed recognizer weights from {args.resume}", flush=True)
     ctc_loss_fn = nn.CTCLoss(blank=0, zero_infinity=True)
     type_loss_fn = nn.CrossEntropyLoss(ignore_index=-1, label_smoothing=0.05)
 

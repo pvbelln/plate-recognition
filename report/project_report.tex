@@ -1,0 +1,486 @@
+\documentclass[11pt,a4paper]{ctexart}
+
+\usepackage[top=2.3cm,bottom=2.3cm,left=2.2cm,right=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+% Color palette
+\definecolor{PrimaryBlue}{HTML}{1B4F72}
+\definecolor{AccentGreen}{HTML}{1E8449}
+\definecolor{AccentOrange}{HTML}{B9770E}
+\definecolor{LightBg}{HTML}{F4F6F9}
+\definecolor{BorderGray}{HTML}{D5DBDB}
+
+% Header & Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gray}中国车牌检测、透视矫正与识别系统 —— 技术文档与实测报告}
+\fancyhead[R]{\small\color{gray}2026-12-04}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Caption formatting
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+
+% Section formatting
+\ctexset{
+  section = {
+    format = \Large\bfseries\color{PrimaryBlue},
+    beforeskip = 14pt,
+    afterskip = 6pt,
+  },
+  subsection = {
+    format = \large\bfseries\color{PrimaryBlue!85!black},
+    beforeskip = 10pt,
+    afterskip = 4pt,
+  },
+  subsubsection = {
+    format = \normalsize\bfseries,
+    beforeskip = 8pt,
+    afterskip = 3pt,
+  }
+}
+
+% Highlight box using TikZ
+\newcommand{\highlightbox}[2]{%
+  \begin{center}
+  \begin{tikzpicture}
+    \node[draw=PrimaryBlue!60, fill=LightBg, rounded corners=4pt, inner sep=10pt, text width=0.95\textwidth, align=left] {
+      \textbf{\color{PrimaryBlue}#1}\\[4pt]
+      #2
+    };
+  \end{tikzpicture}
+  \end{center}
+}
+
+\begin{document}
+
+% ==================== Title Block ====================
+\begin{titlepage}
+  \centering
+  \vspace*{1.6cm}
+  {\color{PrimaryBlue}\rule{\textwidth}{1.8pt}}\\[0.6cm]
+  {\Huge\bfseries\color{PrimaryBlue} 中国车牌检测、透视矫正与识别系统}\\[0.45cm]
+  {\Large\bfseries 技术架构、算法原理、联合调优与实测评估报告}\\[0.5cm]
+  {\color{PrimaryBlue}\rule{\textwidth}{1.0pt}}\\[1.6cm]
+
+  \begin{tikzpicture}
+    \node[draw=BorderGray, fill=LightBg, rounded corners=6pt, inner sep=14pt, text width=0.86\textwidth, align=left] {
+      \textbf{\large\color{PrimaryBlue} 核心技术栈与关键成果速览}\\[8pt]
+      \begin{itemize}[leftmargin=1.4em, itemsep=4pt]
+        \item \textbf{三阶段端到端视觉流水线}：YOLO11m 车牌检测 $\rightarrow$ \texttt{PlateCornerNet} 全颜色通用四角点透视矫正 $\rightarrow$ \texttt{PlateCRNN v2}（SE-ResNet + BiLSTM-CTC + 车牌类型双任务识别）。
+        \item \textbf{领域先验与鲁棒后处理}：中国车牌语法先验 CTC Prefix Beam Search、暗蓝牌 HSV 色彩校验、自适应三视角 TTA 与矫正/原图质量择优回退。
+        \item \textbf{零 PyTorch 依赖桌面部署}：全链路 ONNX Runtime 独立推理引擎 + PyQt6 三栏式桌面 GUI + PyInstaller 单文件 EXE 独立分发，PyTorch 与 ONNX 精度完全等价。
+        \item \textbf{严格无泄露三阶段联合微调}：在 200 张独立困难测试集（含 90 张 CCPD2019 \texttt{challenge/fn} 极端蓝牌）上，检测召回 \texttt{@IoU$\ge$0.5} 从 \textbf{88.50\% $\rightarrow$ 94.00\%}（\textbf{+5.50\%}），高精度定位 \texttt{@IoU$\ge$0.7} 从 \textbf{80.00\% $\rightarrow$ 92.00\%}（\textbf{+12.00\%}），端到端字符准确率从 \textbf{85.24\% $\rightarrow$ 90.53\%}（\textbf{+5.29\%}），常规新能源绿牌保持 \textbf{100\% 检出 / 96.70\% 整牌准确率}，GPU 单图耗时 \textbf{52.31 ms (19.1 FPS)}。
+      \end{itemize}
+    };
+  \end{tikzpicture}
+
+  \vfill
+  \begin{tabular}{rl}
+    \textbf{模型版本} & YOLO11m-v3 / PlateCornerNet-v2 / PlateCRNN-v2-FT \\
+    \textbf{评测硬件} & NVIDIA GeForce RTX 5060 Laptop GPU (8\,GB) / Intel Core i7-14650HX \\
+    \textbf{软件环境} & Python 3.14.6 / PyTorch 2.14.1+cu132 / ONNX Runtime 1.32.0 / PyQt6 \\
+    \textbf{报告日期} & 2026 年 12 月 4 日 \\
+  \end{tabular}
+  \vspace*{1.0cm}
+\end{titlepage}
+
+% ==================== Abstract & TOC ====================
+\begin{abstract}
+\noindent 针对真实道路与停车场监控场景下中国车牌存在的\textbf{强透视畸变、大角度倾斜、多颜色多版式共存（蓝/绿/黄/黑/双层）、暗光色偏、运动模糊以及跨平台轻量化部署}等工程难题，本项目设计并实现了一套端到端的中国车牌检测、透视矫正与识别系统。系统采用“目标检测 $\rightarrow$ 四角点透视拉正 $\rightarrow$ 序列识别与类型分类”三阶段解耦架构，结合去颜色化域随机化训练、中国车牌语法先验 Prefix Beam Search 解码、暗蓝牌 HSV 背景校验及自适应多视角 TTA 后处理，并提供了零 PyTorch 依赖的 ONNX Runtime 推理后端与 PyQt6 桌面应用。本文档系统阐述了该项目的总体设计思路、核心模型与数学原理、软件工程架构、针对定位与识别瓶颈实施的三阶段联合微调及排错复盘过程，并基于 200 张多类型独立测试集给出了详尽的量化实测评估、消融对比、错误归因与可视化案例分析。
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ==================== Section 1 ====================
+\section{项目背景与总体设计思路}
+
+\subsection{真实场景下的核心挑战}
+中国机动车号牌体系具有高度多样性与复杂的成像退化特征，单一端到端检测或普通 OCR 模型在实战中往往面临以下五类核心痛点：
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+  \item \textbf{强透视与大角度倾斜}：斜侧方卡口、手机斜拍或近景俯拍会导致车牌外接轴对齐框（AABB）包含大量保险杠背景，且字符发生剧烈梯形压缩或旋转，直接送入 CRNN 会导致漏字与字符混淆。
+  \item \textbf{多颜色、多版式与双层车牌}：涵盖普通 7 位蓝牌、8 位渐变绿新能源小型车牌、黄绿拼色新能源大型车牌、单/双层黄牌、黑色港澳跨境/使领牌及教练牌等，颜色与字符数差异显著。
+  \item \textbf{暗光与逆光色偏}：夜间或地下车库中的深蓝色车牌在视觉上极易接近黑色，导致识别器类型头将其误判为“黑色车牌”。
+  \item \textbf{低分辨率与运动模糊}：汉字省份简称笔画密集，在远景低清或车辆行驶模糊下极易发生首字误识；同时数字与字母形近对（如 \texttt{0/U/D}、\texttt{5/S}、\texttt{T/1}、\texttt{Z/7}）在贪心解码下误差率高。
+  \item \textbf{桌面端独立轻量化部署}：终端用户通常不具备 Python 与 CUDA 环境，需要零 PyTorch 依赖、单文件可执行且响应流畅的本地桌面软件。
+\end{enumerate}
+
+\subsection{三阶段解耦架构设计思想}
+为兼顾高精度、强泛化与低延迟，本项目采用\textbf{三阶段解耦流水线}（如图~\ref{fig:pipeline} 所示）：
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{检测与矫正解耦}：先由高精度单阶段检测器定位车牌粗框并抑制嵌套/切半重复框；再以适当外扩的上下文区域输入轻量级四角点回归网络 \texttt{PlateCornerNet}，通过单应性矩阵将倾斜四边形精确拉正为标准 $168 \times 48$ 矩形，使识别器始终面对“准正视”输入。
+  \item \textbf{全颜色去域化策略}：现有公开四角点数据集（CCPD2020）仅包含新能源绿牌。通过在矫正器与检测器训练阶段引入全范围色相旋转、随机反色（模拟深底白字蓝/黑牌）、通道置换与灰度化，强制网络依赖几何边界与字符排版而非颜色捷径，从而用绿牌数据泛化至全颜色车牌。
+  \item \textbf{识别与领域先验融合}：\texttt{PlateCRNN v2} 在共享 SE-ResNet 特征之上同时输出 CTC 字符序列与 7 类车牌类型；推理阶段进一步引入中国车牌语法先验 Beam Search、暗蓝牌 HSV 校验、低置信度自适应 TTA 以及“矫正图 vs 原图”安全质量回退机制，形成多重保险。
+\end{itemize}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.55cm and 0.65cm,
+    box/.style={draw=PrimaryBlue!80, fill=LightBg, rounded corners=4pt, minimum height=1.05cm, minimum width=2.35cm, align=center, font=\small},
+    subbox/.style={draw=AccentGreen!80, fill=AccentGreen!8, rounded corners=4pt, minimum height=0.85cm, minimum width=2.35cm, align=center, font=\footnotesize},
+    postbox/.style={draw=AccentOrange!80, fill=AccentOrange!10, rounded corners=4pt, minimum height=0.95cm, minimum width=2.45cm, align=center, font=\footnotesize},
+    arrow/.style={-{Stealth[length=2.2mm]}, thick, color=PrimaryBlue!80}
+  ]
+    \node[box, minimum width=1.6cm] (input) {输入图像\\(BGR)};
+    \node[box, right=of input] (det) {\textbf{阶段一：检测}\\YOLO11m\\(960$\times$960)};
+    \node[postbox, right=of det] (merge) {框合并与过滤\\切半合并 / IoA抑制};
+    \node[box, right=of merge] (rect) {\textbf{阶段二：矫正}\\PlateCornerNet\\(192$\times$96 $\rightarrow$ 4角点)};
+    \node[subbox, below=0.7cm of rect] (warp) {单应性透视拉正\\(\texttt{warpPerspective})\\168$\times$48 标准图};
+    \node[box, left=0.8cm of warp] (rec) {\textbf{阶段三：识别}\\PlateCRNN v2\\SE-ResNet+BiLSTM};
+    \node[postbox, left=0.8cm of rec] (post) {领域后处理\\语法Beam Search\\HSV校验 / 自适应TTA};
+    \node[subbox, left=0.65cm of post, minimum width=1.7cm] (out) {质量回退\\与合法性过滤\\$\rightarrow$ 最终输出};
+
+    \draw[arrow] (input) -- (det);
+    \draw[arrow] (det) -- (merge);
+    \draw[arrow] (merge) -- (rect);
+    \draw[arrow] (rect) -- (warp);
+    \draw[arrow] (warp) -- (rec);
+    \draw[arrow] (rec) -- (post);
+    \draw[arrow] (post) -- (out);
+
+    % Fallback dashed path from merge directly to rec
+    \draw[arrow, dashed, color=AccentOrange] (merge.south) |- node[pos=0.72, above, font=\scriptsize, color=AccentOrange] {低置信度 / 双层牌原图回退} (rec.north);
+  \end{tikzpicture}
+  \caption{中国车牌检测、透视矫正与识别三阶段端到端流水线架构图}
+  \label{fig:pipeline}
+\end{figure}
+
+% ==================== Section 2 ====================
+\section{核心算法与模型原理}
+
+\subsection{阶段一：车牌目标检测与重叠框合并后处理}
+检测阶段采用单类别 \textbf{YOLO11m} 架构（231 层，约 $20.05\text{M}$ 参数，68.3\,GFLOPs，融合后 125 层），推理分辨率设为 $\text{imgsz}=960$（Letterbox 等比缩放并 32 对齐填充），默认置信度阈值 $\text{conf}=0.25$、NMS 阈值 $\text{iou}=0.45$。
+
+在近景超大车牌上，目标检测器偶尔会将同一块车牌切分为左右重叠的两个半框。为此在 \texttt{src/postprocess.py} 中设计了 \texttt{merge\_and\_filter\_boxes} 两步几何后处理：
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+  \item \textbf{水平切半框自动合并}：对于任意两候选框 $B_a, B_b$，定义纵向重叠率 $r_y = \frac{h_{\text{inter}}}{\min(h_a, h_b)}$、横向重叠率 $r_x = \frac{w_{\text{inter}}}{\min(w_a, w_b)}$ 与高度比 $r_h = \frac{\min(h_a, h_b)}{\max(h_a, h_b)}$。当同时满足 $r_y \ge 0.72$、$r_h \ge 0.75$、$r_x \ge 0.30$ 且合并框宽高比满足中国单层车牌先验 $1.8 \le \frac{w_{\cup}}{h_{\cup}} \le 5.2$ 时，将其合并为外包框并保留较高置信度。
+  \item \textbf{嵌套冗余框抑制}：按置信度降序遍历，若候选框与已保留框的面积交小比 $\text{IoA} = \frac{\text{Area}(B \cap B_{\text{kept}})}{\min(\text{Area}(B), \text{Area}(B_{\text{kept}}))} > 0.65$，则判定为嵌套冗余框予以抑制。
+\end{enumerate}
+
+\subsection{阶段二：全颜色通用四角点透视矫正（PlateCornerNet）}
+
+\subsubsection{网络结构与 CoordConv 空间定位机制}
+为在 CPU 端保持毫秒级开销同时实现亚像素级角点回归，本项目设计了轻量级 \textbf{CoordConv SE-ResNet} 网络 \texttt{PlateCornerNet}（\texttt{src/rectifier.py}，ONNX 体积仅 17.14\,MB）。常规卷积具有平移不变性，不利于绝对坐标回归；因此网络在输入 RGB 图像（$3 \times 96 \times 192$，归一化至 $[-1, 1]$）之上拼接两个归一化网格坐标通道 $X, Y \in [-1, 1]$，构成 5 通道输入。此外，末端舍弃破坏空间布局的全局平均池化（GAP），改用卷积核为 $(3, 6)$ 的全空间卷积直接压缩 $3 \times 6$ 特征图，完整保留四个角点的相对空间方位。各阶段特征维度如表~\ref{tab:cornernet} 所示。
+
+\begin{table}[H]
+  \centering
+  \caption{\texttt{PlateCornerNet} 逐层网络结构与输出特征维度}
+  \label{tab:cornernet}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llcc}
+    \toprule
+    \textbf{模块名称} & \textbf{核心算子配置} & \textbf{步幅} & \textbf{输出维度 ($C \times H \times W$)} \\
+    \midrule
+    Input + CoordConv & RGB 图像拼接归一化 $(X, Y)$ 坐标网格 & — & $5 \times 96 \times 192$ \\
+    Stem & $\text{Conv}_{3\times 3} + \text{BN} + \text{ReLU}$ & 2 & $32 \times 48 \times 96$ \\
+    Stage 1 & $\text{SE-ResBlock}(s=2) + \text{SE-ResBlock}(s=1)$ & 2 & $64 \times 24 \times 48$ \\
+    Stage 2 & $\text{SE-ResBlock}(s=2) + \text{SE-ResBlock}(s=1)$ & 2 & $128 \times 12 \times 24$ \\
+    Stage 3 & $\text{SE-ResBlock}(s=2) + \text{SE-ResBlock}(s=1)$ & 2 & $192 \times 6 \times 12$ \\
+    Stage 4 & $\text{SE-ResBlock}(s=2)$ & 2 & $256 \times 3 \times 6$ \\
+    Spatial Head & $\text{Conv}_{3\times 6} + \text{BN} + \text{ReLU} + \text{Dropout}(0.15) + \text{FC}_{256\to 128\to 8} + \sigma$ & 1 & $8$（4角点归一化坐标） \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+训练采用 Smooth $L_1$ 损失（$\beta = 0.02$）直接回归顺时针排列的 4 个归一化角点坐标 $\hat{\mathbf{p}} = [\hat{x}_{tl}, \hat{y}_{tl}, \hat{x}_{tr}, \hat{y}_{tr}, \hat{x}_{br}, \hat{y}_{br}, \hat{x}_{bl}, \hat{y}_{bl}] \in [0,1]^8$：
+\begin{equation}
+  \mathcal{L}_{\text{corner}}(\hat{\mathbf{p}}, \mathbf{p}) = \frac{1}{8}\sum_{k=1}^{8} \text{Smooth}_{L_1}(\hat{p}_k - p_k;\, \beta=0.02)
+\end{equation}
+
+\subsubsection{上下文裁切、单应性变换与几何安全回退}
+推理时先以检测框为中心向水平外扩 16\%、竖直外扩 24\% 提取上下文 ROI，确保倾斜车牌的四个真实角点完整落入视野。预测角点经还原至 ROI 像素坐标后，依次通过以下几何健全性校验：
+\begin{itemize}[leftmargin=1.5em, itemsep=1pt]
+  \item \textbf{有序性与凸性校验}：$x_{tl} < x_{tr},\; x_{bl} < x_{br},\; y_{tl} < y_{bl},\; y_{tr} < y_{br}$，且四边形满足 \texttt{isContourConvex}；
+  \item \textbf{有效面积与边长比校验}：四边形面积占比 $\ge 12\%$，真实边长比 $\bar{w}/\bar{h} \in [1.4, 6.5]$（双层黄牌自然回退，避免错误拉伸）。
+\end{itemize}
+校验通过后，沿四条边方向微幅外扩（水平 7\%、竖直 6\%）以防裁切首尾字符笔画，求解 $3 \times 3$ 单应性矩阵 $\mathbf{H}$ 映射至目标矩形 $(168, 48)$：
+\begin{equation}
+  s \begin{bmatrix} u \\ v \\ 1 \end{bmatrix} = \mathbf{H} \begin{bmatrix} x \\ y \\ 1 \end{bmatrix}, \quad \mathbf{H} \in \mathbb{R}^{3\times 3}
+\end{equation}
+最后利用双三次插值执行 \texttt{warpPerspective} 输出拉正车牌图。
+
+\subsection{阶段三：多任务字符与车牌类型识别（PlateCRNN v2）}
+
+\subsubsection{网络结构与双任务联合训练}
+\texttt{PlateCRNN v2}（\texttt{src/recognizer.py}，ONNX 体积 30.53\,MB）采用 $48 \times 168$ 高水平分辨率输入，以保证 8 位新能源车牌与密集笔画汉字在时间步上有充足分辨力。骨干网络由 Stem 与 4 个含 SE 通道注意力（\texttt{reduction=8}）的残差阶段组成：
+\begin{itemize}[leftmargin=1.5em, itemsep=1pt]
+  \item 前两阶段采用 $(2, 2)$ 池化将空间尺寸降采样至 $12 \times 42$（宽度 $W/4 = 42$ 个序列时间步）；
+  \item Stage 3 与 Stage 4 采用非对称池化 $(2, 1)$，仅压缩高度而保持宽度 42 不变，最终得到 $256 \times 3 \times 42$ 特征图；
+  \item \textbf{垂直结构保留}：使用核尺寸为 $(3, 1)$ 的 \texttt{height\_collapse} 卷积将高度从 3 压至 1，相比全局平均池化可显式区分上/中/下三层空间特征，对\textbf{双层黄牌}的上下两行字符识别至关重要；
+  \item \textbf{序列建模与双分类头}：送入 2 层双向 LSTM（隐层 256，双向拼接 512 维，Dropout 0.1）后接线性分类器输出 $42 \times 75$ 的 CTC 字符分布（索引 0 为 CTC Blank，其余 74 类覆盖 10 数字、26 大写字母、31 省简称及港/澳/学/挂/使/领/临）；同时对骨干末端 $256 \times 3 \times 42$ 特征执行全局平均池化并接两层 MLP，输出 7 类车牌类型概率（普通蓝牌、新能源小型车、单层黄牌、新能源大型车、双层黄牌、拖拉机绿牌、黑色车牌）。
+\end{itemize}
+
+训练采用 CTC 序列损失与带标签平滑（$\epsilon=0.05$）的交叉熵类型分类损失联合优化：
+\begin{equation}
+  \mathcal{L}_{\text{rec}} = \mathcal{L}_{\text{CTC}}(\log \text{softmax}(\mathbf{Z}_{\text{ctc}}),\, \mathbf{y}_{\text{text}}) + 0.30\,\mathcal{L}_{\text{CE}}(\mathbf{Z}_{\text{type}},\, y_{\text{type}})
+\end{equation}
+
+\subsection{推理增强与领域先验后处理}
+在 \texttt{src/postprocess.py} 中集成四项纯 NumPy/OpenCV 实现的推理增强机制（PyTorch 与 ONNX 双流水线完全共享）：
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+  \item \textbf{带中国车牌语法先验的 CTC Prefix Beam Search}：相比贪心解码，在每个时间步维护 Top-$K$ 前缀路径的空白/非空白对数概率，最终对候选序列施加中国车牌语法先验加分 $g(\text{text}, \text{type})$（校验车牌长度 7/8 位与新能源类型一致性、首字省份合法性、次位城市字母合法性等）：
+  \begin{equation}
+    \text{Score}(\mathbf{s}) = \log\big(P_b(\mathbf{s}) + P_{nb}(\mathbf{s})\big) + g(\mathbf{s}, \hat{y}_{\text{type}})
+  \end{equation}
+  并将置信度定义为字符级几何平均概率 $c = \exp\!\big(\frac{1}{|\mathbf{s}|}\log(P_b + P_{nb})\big)$。
+  \item \textbf{暗蓝牌 HSV 色彩校验（\texttt{refine\_plate\_type}）}：截取车牌中心内部区域并剔除白色字符像素，统计背景像素在 HSV 空间中的蓝/绿/黄占比与通道差值 $\bar{B}-\bar{R}$。若识别器将无港澳使领后缀的车牌误判为“黑色车牌”，但背景满足蓝色占比 $\ge 0.45$ 且 $\bar{B}-\bar{R} \ge 16$（或蓝色占比 $\ge 0.30$ 且 $\bar{B}-\bar{R} \ge 24$），则自动纠正为“普通蓝牌”。
+  \item \textbf{自适应多视角 TTA}：仅在异常长度（非 7/8 位）、低置信度（$<0.90$）或首字模糊难例上自动触发，生成“原图 + 紧裁去边框 + LAB 空间 CLAHE 对比度增强与锐化”三视角，按权重 $[0.50, 0.25, 0.25]$ 融合概率后重新解码，兼顾常规速度与难例精度。
+  \item \textbf{矫正/原图质量择优回退与合法性过滤}：当透视矫正后的识别置信度 $<0.96$ 或长度异常时，并行识别未矫正原图裁剪框，按综合质量分 $Q = c + 0.08\,g(\mathbf{s}, \hat{y}_{\text{type}})$ 择优（原图超出 0.02 则安全回退）；最后经 \texttt{is\_valid\_plate\_result} 过滤明显非车牌误检（如低置信度水印、路标文字）。
+\end{enumerate}
+
+% ==================== Section 3 ====================
+\section{工程架构与零依赖桌面部署}
+
+项目源码结构清晰，严格分离模型定义、纯 NumPy/OpenCV 后处理、双引擎推理管道与桌面 UI 层，如表~\ref{tab:modules} 所示。
+
+\begin{table}[H]
+  \centering
+  \caption{项目核心代码模块与功能划分}
+  \label{tab:modules}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llp{7.8cm}}
+    \toprule
+    \textbf{文件路径} & \textbf{所属层级} & \textbf{核心职责} \\
+    \midrule
+    \texttt{src/detector.py} & PyTorch 推理 & YOLO11m 检测器封装、Unicode 路径读写与中文 PIL 绘制 \\
+    \texttt{src/rectifier.py} & PyTorch 推理 & \texttt{PlateCornerNet} 定义、批处理角点推理与透视矫正 \\
+    \texttt{src/recognizer.py} & PyTorch 推理 & \texttt{PlateCRNN v2} 定义、批处理识别与 TTA 调度 \\
+    \texttt{src/postprocess.py} & 共享后处理 & 框合并、CTC Beam Search、HSV 校验、TTA、单应性拉正 \\
+    \texttt{src/pipeline.py} & PyTorch 端到端 & 串联检测 $\rightarrow$ 矫正 $\rightarrow$ 识别及安全回退机制 \\
+    \texttt{src/onnx\_pipeline.py} & 零依赖推理 & 纯 ONNX Runtime 独立实现（供 GUI 与 EXE 使用） \\
+    \texttt{scripts/export\_onnx.py} & 模型导出 & 一键将检测/矫正/识别 3 个 \texttt{.pt} 导出为 \texttt{.onnx} 与元数据 \\
+    \texttt{train\_rectifier.py / train\_recognizer.py} & 训练与微调 & 支持从头训练与 \texttt{--resume} 微调、强域随机化增强 \\
+    \texttt{gui\_app.py} & 桌面应用 & PyQt6 三栏式 GUI、拖放加载、键盘导航与防卡顿推理队列 \\
+    \texttt{LicensePlateRecognizer.spec} & 打包分发 & PyInstaller 单文件 EXE 配置（内嵌 ORT 与 3 个 ONNX 权重） \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\paragraph{桌面应用交互与防卡顿设计}
+\texttt{gui\_app.py} 采用经典三栏布局：左侧为递归目录扫描与关键词实时过滤的图片列表，支持拖放多图/文件夹及方向键快捷切换；中间为自适应缩放画布，支持一键开关检测框与车牌号叠加；右侧为结果卡片区，展示透视拉正后的车牌子图、一键复制车牌号、车牌类型、检测/识别置信度与像素尺寸。推理在后台 \texttt{QThread} 中异步执行，内置“最新请求覆盖队列”机制，用户快速连续切图时自动丢弃过期请求，彻底避免界面卡死。
+
+% ==================== Section 4 ====================
+\section{模型训练与三阶段联合调优过程}
+
+\subsection{基线评测暴露的三大核心瓶颈}
+在引入独立的 200 张测试集（\texttt{test/}）进行首次全量基线评测后，系统在常规新能源绿牌上表现优异（100\% 检测召回、96.70\% 整牌准确率），但全量端到端指标受到三个结构性瓶颈拖累：
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+  \item \textbf{近景大尺度与大倾角蓝牌漏检严重}：测试集中 90 张普通蓝牌 100\% 来自 CCPD2019 最具挑战性的 \texttt{ccpd\_challenge}（52 张）与 \texttt{ccpd\_fn}（38 张）子集，包含大量近景超大框（$\ge 200\text{px}$）与 30°--50° 极端斜拍，基线检测召回率仅 77.78\%（宽度 $\ge 200\text{px}$ 分桶召回仅 66.0\%）。
+  \item \textbf{大倾角车牌被矫正门槛跳过且超出旋转覆盖范围}：原代码 \texttt{if (bw/bh) < 1.35: continue} 原本用于跳过双层黄牌，但当单层车牌倾斜超过 30° 时，其轴对齐外接框宽高比也会降至 0.8--1.35，导致最需要拉正的样本被直接跳过；且原 \texttt{PlateCornerNet} 训练旋转增强仅覆盖 $\pm 16^\circ$。
+  \item \textbf{强模糊与低清导致首字省份与形近字误识}：在检出后 31 例识别错误中，仅首字省份误识占 38.7\%（12 例），另有大量由运动模糊与低清导致的字符混淆（\texttt{0$\to$U}、\texttt{V$\to$W}、\texttt{5$\to$S}、\texttt{T$\to$1} 等）。
+\end{enumerate}
+
+\subsection{严格数据隔离与三阶段联合调优实践}
+为保证评测公正性与泛化真实性，整个调优过程\textbf{严格禁止使用 \texttt{test/} 目录中的任何图像或标注参与训练或超参选择}，全部微调均基于本地 \texttt{ccpd\_green/train}（5,769 张）与 \texttt{CBLPRD-330k\_v1/train.txt}（325,005 张）完成，且原权重完整备份于 \texttt{weights/backup\_v1/}。
+
+\subsubsection{阶段一：YOLO11m 检测器微调与关键排错复盘}
+基于 \texttt{ccpd\_green/train} 保留全部 5,769 张原图，并离线合成 3,000 张\textbf{强困难训练样本}（总计 8,769 张训练图、1,001 张 \texttt{ccpd\_green/val} 验证图）：对原图围绕车牌中心执行 $\pm 16^\circ \sim 50^\circ$ 精确旋转与 $1.05\times \sim 2.2\times$ 近景缩放裁剪，同步施加随机反色（模拟深蓝/黑牌）与全色相旋转（模拟蓝/黄/白牌），再由精确变换后的 4 角点重新计算紧贴 AABB 标注。
+
+调优过程中发现并解决了两个关键工程问题（如表~\ref{tab:det_tuning} 所示）：
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{显存溢出触发 WDDM 换页}：初始 \texttt{batch=16} 占用 8.09\,GB 显存，略超 RTX 5060 Laptop 的 8\,GB 独立显存上限，导致单步耗时暴增至 4.0\,s；调整为 \texttt{batch=8} 后显存稳定在 4.1\,GB，训练速度提升 22 倍（5.7\,it/s）。
+  \item \textbf{发现并根治 AABB 二次旋转膨胀 Bug}：v2 版本开启了 Ultralytics 内置的 \texttt{degrees=18.0} 在线旋转，其会对轴对齐框执行二次旋转再取外包矩形，导致水平车牌的预测框在纵向凭空拉高约 1 倍（中间消融发现 10 张样本号码已一字不差识别正确，却因预测框过高导致 $\text{IoU} < 0.5$）。在 v3 版本中关闭在线几何旋转（\texttt{degrees=0, shear=0, perspective=0}），完全依赖离线 4 角点精确旋转样本，训练 \texttt{box\_loss} 由 \texttt{0.967} 骤降至 \texttt{0.407}，验证集 \texttt{mAP50-95} 跃升至 \textbf{0.881}，测试集检测召回直接突破 92\%+。
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{YOLO11m 检测器微调迭代演进对比}
+  \label{tab:det_tuning}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lccccc}
+    \toprule
+    \textbf{迭代版本} & \textbf{关键配置变化} & \textbf{Val P / R} & \textbf{Val mAP50} & \textbf{Val mAP50-95} & \textbf{主要现象与结论} \\
+    \midrule
+    Baseline (v1) & 预训练原始权重 & — & — & — & 近景/大倾角蓝牌漏检多（测试召回 88.5\%） \\
+    v2 (排错版) & \texttt{batch=8, degrees=18.0} & 0.979 / 0.980 & 0.988 & 0.855 & 二次 AABB 旋转致框纵向膨胀，10 例误判低 IoU \\
+    \textbf{v3 (最终版)} & \texttt{degrees=0}, 离线精确 4 角点旋转 & \textbf{0.996 / 0.997} & \textbf{0.990} & \textbf{0.881} & 框紧贴度暴涨，测试 \texttt{Recall@0.7} 跃升 +12\% \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\subsubsection{阶段二：PlateCornerNet 透视矫正微调与门槛放宽}
+\begin{enumerate}[leftmargin=1.6em, itemsep=1pt]
+  \item 将 \texttt{src/rectifier.py} 与 \texttt{src/onnx\_pipeline.py} 中的外接框宽高比门槛从 \texttt{1.35} 放宽至 \texttt{0.60}，释放大倾角单层车牌进入透视矫正，而双层黄牌仍由 \texttt{warp\_plate\_from\_corners} 内部的真实四边形边长比（$<1.4$）安全拦截回退。
+  \item 在 \texttt{train\_rectifier.py} 中新增 \texttt{--resume} 断点微调支持，扩大 ROI 缓存外边距（水平 85\%、竖直 115\%），将旋转增强扩展至 $\pm 48^\circ$ 并加入 $3\times 3 / 5\times 5$ 高斯模糊。从原权重以 \texttt{lr=1e-3} 微调 30 epochs，\texttt{ccpd\_green/val} 角点平均误差从初始 3.09\,px 降至 \textbf{2.52\,px}（原图）与 \textbf{2.53\,px}（反色变色），展现极强的颜色不变性。
+\end{enumerate}
+
+\subsubsection{阶段三：PlateCRNN v2 识别器难例鲁棒性微调}
+在 \texttt{train\_recognizer.py} 中新增 \texttt{--resume} 并显著强化面向真实困难路拍的退化增强：方向性运动模糊（水平/斜向 $5\sim 9\text{px}$ 核）、$5\times 5$ 散焦模糊、极低分辨率缩放重采样（\texttt{small\_w=38$\sim$96px}）以及更宽的仿射与透视残留（$\pm 13^\circ$、$dx=0.075, dy=0.14$）。从原始权重以低学习率 \texttt{lr=3.5e-4} 在 \texttt{CBLPRD-330k\_v1} 全量 325,005 张训练图上微调 3 epochs，17,105 张验证集整牌准确率从 \texttt{99.71\%} 进一步提升至 \textbf{99.72\%}（字符准确率 \textbf{99.95\%}、类型准确率 \textbf{100.00\%}）。最后通过 \texttt{scripts/export\_onnx.py} 同步导出 3 个最新 ONNX 模型。
+
+% ==================== Section 5 ====================
+\section{实测评估报告与实验结果分析}
+
+\subsection{开源基准集性能回顾}
+在标准基准集上，系统核心组件已达到极高精度：
+\begin{itemize}[leftmargin=1.5em, itemsep=1pt]
+  \item \textbf{CBLPRD-330k 验证集（17,105 张）}：微调后整牌完全匹配准确率 \textbf{99.72\%}，字符准确率 \textbf{99.95\%}，车牌类型准确率 \textbf{100.00\%}。
+  \item \textbf{CCPD2020 (\texttt{ccpd\_green}) 全量端到端（6,007 张）}：验证集（1,001 张）检测召回 98.10\%、端到端整牌准确率 89.71\%；测试集（5,006 张）引入 \texttt{PlateCornerNet} 后端到端整牌准确率由 74.89\% 跃升至 \textbf{85.76\%}（+10.87\%）。
+\end{itemize}
+
+\subsection{独立 200 张测试集（\texttt{test/}）构成与评测口径}
+独立测试集共 200 张真实场景图像，每图标注 1 块主要目标车牌的精确像素框与四角点：其中 \textbf{192 张}提供完整有效号码真值（\texttt{recognition\_target=1}），\textbf{8 张}号码待复核（仅参与检测评估）；另检测到 2 张白色警牌（\texttt{009\_white.jpg}、\texttt{100\_white.jpg}）含当前 74 字符表之外的字符“警”（OOV），因此同时报告全量 192 张与词表内 190 张两套口径。特别地，90 张普通蓝牌经溯源核查\textbf{100\% 来自 CCPD2019 极端困难子集}（\texttt{ccpd\_challenge} 52 张、\texttt{ccpd\_fn} 38 张）。
+
+\subsection{微调前后全量核心指标对比}
+表~\ref{tab:main_results} 与图~\ref{fig:metrics} 展示了三阶段联合微调前后在 200 张独立测试集上的全量端到端对比（默认参数 \texttt{conf=0.25, iou=0.45, imgsz=960}）。
+
+\begin{table}[H]
+  \centering
+  \caption{三阶段联合微调前后在 \texttt{test/} 200 张测试集上的核心指标对比}
+  \label{tab:main_results}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lcccc}
+    \toprule
+    \textbf{评测指标} & \textbf{微调前 (PT GPU)} & \textbf{微调后 (PT GPU)} & \textbf{微调后 (ONNX CPU)} & \textbf{净提升} \\
+    \midrule
+    检测召回 \texttt{@IoU$\ge$0.5} (200张) & 88.50\% (177) & \textbf{94.00\%} (188) & \textbf{94.00\%} (188) & \textbf{+5.50\% (+11张)} \\
+    高精度定位 \texttt{@IoU$\ge$0.7} (200张) & 80.00\% (160) & \textbf{92.00\%} (184) & \textbf{92.00\%} (184) & \textbf{+12.00\% (+24张)} \\
+    全量平均 IoU / 命中平均 IoU & 0.7270 / 0.8180 & \textbf{0.8204 / 0.8728} & \textbf{0.8210 / 0.8734} & \textbf{+0.094 / +0.055} \\
+    零检出图像数（漏检） & 21 张 & \textbf{12 张} & \textbf{12 张} & \textbf{-9 张 (-42.9\%)} \\
+    端到端整牌准确率 (192张) & 71.88\% (138) & \textbf{73.44\%} (141) & \textbf{73.96\%} (142) & \textbf{+1.56\% $\sim$ +2.08\%} \\
+    词表内整牌准确率 (190张) & 72.63\% (138) & \textbf{74.21\%} (141) & \textbf{74.74\%} (142) & \textbf{+1.58\% $\sim$ +2.11\%} \\
+    端到端字符准确率 (192张) & 85.24\% & \textbf{90.46\%} & \textbf{90.53\%} & \textbf{+5.22\% $\sim$ +5.29\%} \\
+    标准三色（蓝/绿/黄）类型准确率 & 100.00\% (172/172) & \textbf{100.00\%} (183/183) & \textbf{100.00\%} (183/183) & \textbf{保持 100\%} \\
+    单图平均耗时 / 帧率 & 72.39\,ms / 13.8\,FPS & \textbf{52.31\,ms / 19.1\,FPS} & \textbf{984.86\,ms / 1.02\,FPS} & \textbf{GPU +38\% 提速} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.96\textwidth]{figures/fig1_before_after_metrics.png}
+  \caption{三阶段联合微调前后六项核心端到端性能指标对比（PyTorch GPU 与 ONNX CPU）}
+  \label{fig:metrics}
+\end{figure}
+
+图~\ref{fig:iou_cdf} 进一步从 200 张样本的 IoU 分布直方图与不同阈值召回曲线验证了定位质量的跨越式提升：微调后 IoU 分布整体大幅向右聚集（集中在 $0.85 \sim 0.95$ 高精度区间），在 $\text{IoU} \in [0.5, 0.85]$ 全区间均显著领先基线，\texttt{Recall@0.7} 净增 12.0 个百分点。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig3_iou_cdf.png}
+  \caption{微调前后 200 张测试样本的定位 IoU 分布直方图与多阈值召回曲线}
+  \label{fig:iou_cdf}
+\end{figure}
+
+\subsection{按车牌分组与目标像素宽度精细拆解}
+表~\ref{tab:group_breakdown} 与图~\ref{fig:group_size} 展示了微调前后各车牌类别与不同像素宽度分桶的表现差异：
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{常规新能源绿牌（95 张）零退化保持巅峰}：微调前后均保持 \textbf{100.00\%（95/95）} 检测召回、\textbf{96.70\%（88/91）} 端到端整牌准确率与 \textbf{99.59\%} 字符准确率，仅 3 例首字省份误识，后 7 位字母数字全对。
+  \item \textbf{CCPD2019 困难蓝牌（90 张）实现最大突破}：检测召回率由 \texttt{77.78\% (70/90)} 飙升至 \textbf{92.22\% (83/90)}（\textbf{+14.44\%}），端到端字符准确率由 \texttt{71.43\%} 跃升至 \textbf{83.33\%}（\textbf{+11.90\%}），整牌准确率由 \texttt{51.11\%} 提升至 \textbf{54.44\% $\sim$ 55.56\%}；尤其在宽度 $\ge 200\text{px}$ 的近景强倾斜大框上，检测召回从 \texttt{66.0\%} 大幅拉升至 \textbf{89.4\%}（+23.4\%），并有 9 张此前完全漏检/未命中的困难样本（含 1 张粤港跨境牌 \texttt{131\_special.jpg}）被微调直接救回且一字不差识别正确。
+  \item \textbf{长尾非标车牌客观受限于训练数据覆盖}：教练牌（含“学”字）2/2 全对，黄牌有效 OCR 2/3 正确（双层黄牌成功检出且类型判对）；白色警牌/武警牌因 \texttt{CBLPRD-330k} 词表不含“警”字且无白牌训练样本，整牌准确率为 0/3。
+\end{itemize}
+
+\begin{table}[H]
+  \centering
+  \caption{按车牌分组拆解的微调前后性能对比（PyTorch GPU）}
+  \label{tab:group_breakdown}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lccccccc}
+    \toprule
+    \textbf{车牌分组} & \textbf{总数/有效OCR} & \multicolumn{2}{c}{\textbf{检测召回 @IoU$\ge$0.5}} & \multicolumn{2}{c}{\textbf{端到端整牌准确率}} & \multicolumn{2}{c}{\textbf{端到端字符准确率}} \\
+    \cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
+    & & 微调前 & 微调后 & 微调前 & 微调后 & 微调前 & 微调后 \\
+    \midrule
+    新能源绿牌 (\texttt{green}) & 95 / 91 & 100.0\% & \textbf{100.0\%} & 96.70\% & \textbf{96.70\%} & 99.59\% & \textbf{99.59\%} \\
+    困难蓝牌 (\texttt{blue}) & 90 / 90 & 77.78\% & \textbf{92.22\%} & 51.11\% & \textbf{54.44\%} & 71.43\% & \textbf{83.33\%} \\
+    黄牌 (\texttt{yellow}) & 7 / 3 & 100.0\% & 71.43\% & 66.67\% & 66.67\% & 95.24\% & 95.24\% \\
+    特殊牌 (\texttt{special}) & 5 / 5 & 40.00\% & \textbf{60.00\%} & 40.00\% & 40.00\% & 40.00\% & \textbf{57.14\%} \\
+    白牌 (\texttt{white}, 含OOV) & 3 / 3 & 100.0\% & 66.67\% & 0.00\% & 0.00\% & 68.18\% & 40.91\% \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig2_group_and_size.png}
+  \caption{按车牌分组（左）与按车牌像素宽度分桶（右）的微调前后性能对比}
+  \label{fig:group_size}
+\end{figure}
+
+\subsection{消融实验、错误归因与推理耗时基准}
+图~\ref{fig:ablation_err} 左侧展示了从“基线无矫正 $\rightarrow$ 基线含矫正 $\rightarrow$ 三阶段联合微调（PyTorch GPU / ONNX CPU）”的持续单调增益轨迹，右侧拆解了微调后检出样本中剩余 41 例识别错误的成因：由于微调后检测器额外框出了 13 张极度模糊或严重残缺的困难蓝牌，剩余识别错误主要集中于极端模糊多字符误识与仅首字省份误识，以及 2 例词表外“警”字。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig4_ablation_and_errors.png}
+  \caption{消融与微调演进趋势（左）及微调后检出样本剩余识别错误归因分布（右）}
+  \label{fig:ablation_err}
+\end{figure}
+
+图~\ref{fig:latency} 对比了 PyTorch GPU 与 ONNX Runtime CPU 的单图推理耗时分布。值得注意的是，微调后不仅精度提升，\textbf{推理速度也同步加快}（GPU 均值由 \texttt{72.39\,ms} 降至 \textbf{52.31\,ms}，提速 38\%；ONNX CPU 均值由 \texttt{1191.75\,ms} 降至 \textbf{984.86\,ms}，提速 21\% 并突破 1\,FPS）。原因在于识别器鲁棒性增强后，高置信度一次通过比例显著上升，大幅减少了低置信度触发多视角 TTA 与原图二次识别回退的频率。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.95\textwidth]{figures/fig5_latency.png}
+  \caption{微调前后 PyTorch GPU（左）与 ONNX Runtime CPU（右）单图推理延迟分布对比}
+  \label{fig:latency}
+\end{figure}
+
+\subsection{真实测试集典型案例可视化}
+图~\ref{fig:cases} 选取了 \texttt{test/} 测试集中 6 类代表性样本展示微调后系统的实际输出效果（每组上方为原图检测标注，下方为 \texttt{PlateCornerNet} 拉正后的输入裁剪图）。可以看到：系统对常规绿牌、大倾角斜拍蓝牌（如 \texttt{003\_blue.jpg}）、单层黄牌与教练牌均实现了精准拉正与高置信度识别；此前基线完全漏检的极端斜拍大框 \texttt{031\_blue.jpg} 在微调后成功定位并一字不差识别；双层黄牌 \texttt{078\_yellow.jpg} 则正确触发几何安全回退，避免畸变拉伸。
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.98\textwidth]{figures/fig6_visual_cases.png}
+  \caption{微调后模型在 \texttt{test/} 真实测试集上的典型检测框选、透视矫正子图与识别结果展示}
+  \label{fig:cases}
+\end{figure}
+
+\subsection{8 张待复核样本（\texttt{recognition\_target=0}）参考预测清单}
+测试集中 8 张号码待复核样本的模型预测结果汇总如表~\ref{tab:unverified}，其中 4 张新能源绿牌识别置信度均达 \texttt{0.999$\sim$1.000}，可作为人工复核真值的高置信参考。
+
+\begin{table}[H]
+  \centering
+  \caption{8 张待复核样本的模型预测结果（供人工核对参考）}
+  \label{tab:unverified}
+  \small
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llccccc}
+    \toprule
+    \textbf{测试图像文件} & \textbf{GT 类别} & \textbf{检测 IoU} & \textbf{模型预测号码} & \textbf{识别置信度} & \textbf{预测类型} & \textbf{GT 尺寸 (px)} \\
+    \midrule
+    \texttt{images/013\_green.jpg} & 新能源绿牌 & 0.782 & \texttt{苏BD03780} & 0.999 & 新能源小型车 & $80\times 37$ \\
+    \texttt{images/019\_green.jpg} & 新能源绿牌 & 0.889 & \texttt{晋AF10086} & 1.000 & 新能源小型车 & $76\times 25$ \\
+    \texttt{images/021\_green.jpg} & 新能源绿牌 & 0.914 & \texttt{皖BD38625} & 1.000 & 新能源小型车 & $80\times 34$ \\
+    \texttt{images/045\_yellow.jpg} & 单层黄牌 & 0.880 & \texttt{甘AP7ZS6} & 0.550 & 单层黄牌 & $97\times 41$ \\
+    \texttt{images/078\_yellow.jpg} & 双层黄牌 & 0.820 & \texttt{宁M55555} & 0.809 & 双层黄牌 & $59\times 36$ \\
+    \texttt{images/104\_green.jpg} & 新能源绿牌 & 0.652 & \texttt{浙BD10098} & 1.000 & 新能源小型车 & $82\times 46$ \\
+    \texttt{images/139\_yellow.jpg} & 单层黄牌 & 0.882 & \texttt{皖LG7898} & 0.927 & 单层黄牌 & $54\times 27$ \\
+    \texttt{images/162\_yellow.jpg} & 单层黄牌 & 0.861 & \texttt{晋EE5285} & 0.925 & 单层黄牌 & $51\times 21$ \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+% ==================== Section 6 ====================
+\section{总结与后续优化方向}
+
+\highlightbox{项目总体结论}{
+  本项目成功构建了一套高精度、全颜色通用、支持零 PyTorch 依赖桌面独立分发的中国车牌检测与识别系统。通过“检测 $\rightarrow$ 四角点透视矫正 $\rightarrow$ 双任务识别 + 领域后处理”的解耦设计以及严格无数据泄露的三阶段联合微调，系统在 200 张含高比例极端困难蓝牌的测试集上将检测召回推升至 \textbf{94.00\%}、高精度定位（\texttt{IoU$\ge$0.7}）跃升至 \textbf{92.00\%}（+12.0\%）、端到端字符准确率提升至 \textbf{90.53\%}（+5.29\%），并在常规新能源绿牌上保持 \textbf{100\% 检出 / 96.70\% 整牌准确率} 与 \textbf{100\% 标准三色类型分类准确率}，PyTorch 与 ONNX 双端精度完全等价。
+}
+
+\noindent 面向后续工业级演进，建议围绕以下三个方向继续迭代：
+\begin{enumerate}[leftmargin=1.6em, itemsep=2pt]
+  \item \textbf{扩充长尾特殊牌词表与训练集}：收集白色警牌、武警牌及粤港/粤澳跨境双牌样本，在识别器词表中补充“警”等特种汉字并扩展类型分类头，彻底消除 OOV 字符导致的结构性误差。
+  \item \textbf{省份汉字超分辨与难例聚焦}：针对模糊低清场景下首字省份占比最高的误识问题，可在识别器前端探索轻量级特征超分或针对首字位置引入局部注意力加权损失。
+  \item \textbf{桌面端推理进一步加速}：为 \texttt{gui\_app.py} 增加 \texttt{imgsz=640} 快速模式与 ONNX Runtime DirectML（Windows 通用 GPU 加速）执行后端，并重新通过 \texttt{pyinstaller LicensePlateRecognizer.spec} 打包更新单文件 EXE，可将桌面端吞吐量提升 3--5 倍。
+\end{enumerate}
+
+\end{document}

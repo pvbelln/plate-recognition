@@ -186,8 +186,9 @@ class LicensePlateRectifier:
         for i, bbox in enumerate(bboxes):
             x1, y1, x2, y2 = bbox
             bw, bh = max(1, x2 - x1), max(1, y2 - y1)
-            # Skip likely square/double-layer plates (aspect ratio < 1.35)
-            if (bw / bh) < 1.35:
+            # Allow strongly tilted single-layer plates (AABB aspect ratio down to 0.60);
+            # double-layer plates are still safely filtered by warp_plate_from_corners (quad AR < 1.4)
+            if (bw / bh) < 0.60:
                 continue
             ctx_crop, _ = extract_context_crop(image_bgr, bbox)
             if ctx_crop.shape[0] < 10 or ctx_crop.shape[1] < 20:
